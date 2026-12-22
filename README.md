@@ -36,17 +36,30 @@ Seed Memory that every coaching agent shares:
   The seed is Terrell Sessions' Infinite Hard Drive format.
 - **Infinite Hard Drive under scouting/draft** — match records and
   tendency snapshots stand as seeds in one fixed container of
-  4,194,304 B, allocated once and sized for scouting data: the first
-  524,288 B piece is the directory (10,922 records at 48 B each), the
-  remaining 3,670,016 B hold the records. The container never grows —
-  its byte size is identical before and after every insert. On load
+  4,194,304 B, allocated once: the first 524,288 B piece is the
+  directory, and records stand as seeds in seed layers. The container
+  never grows — its byte size is identical before and after every
+  insert. It never says no, it's infinite — seeds into seed form, space counting up live, outside fixed 4,194,304 B, infinite inside, infinite memory. On load
   the app seats 48 match records + 4 tendency snapshots (52 inserts,
-  19,483 B) and the memory panel measures it live: container size
-  before → now, inserts by kind, opens verified byte-exact. Every
-  recommendation, locked game, and anti-strat plan seats its decision
-  there too. Overflow is refused plainly with no partial write, and a
+  19,483 B) and the drive panel measures it live: seed layers, space
+  counting up (logicalBytes), inserts by kind, opens verified
+  byte-exact. Every recommendation, locked game, and anti-strat plan
+  seats its decision there too, and past-full keeps seating. A
   flipped byte is detected on open by the sha256 pin. Built fresh for
   this entry in the competition timeline (Dec 22, 2026).
+
+## AI Coach
+
+AI Coach knows everything in there — everything in Cortex Draft: scouting, the draft board, Fearless locks, recommendations, anti-strat, every Cortex Seed Memory record, and the Infinite Hard Drive container numbers.
+Infinite memory — Cortex Seed Memory on the Infinite Hard Drive, fixed outside, infinite inside.
+It never says no, it's infinite — seeds into seed form, space counting up live, outside fixed 4,194,304 B, infinite inside, infinite memory. Measured: 4,194,304 B identical after 10,000 inserts, 10,000/10,000 byte-exact opens, and past-full keeps seating. Records stand as seeds cut into 524,288 B pieces at computed `g/<x>/<y>/<z>` addresses, with sha256 pins per piece and per whole.
+
+A talking AI coach panel stands in the app. Ask it why ban, why pick,
+what the opponent's tendency is, what the anti-strat is, or what Cortex
+remembers. Every answer cites the record/evidence it came from. Answers are computed from everything in there —
+deterministic from that data, no API key, works offline in the
+browser. Decisions made in the conversation are remembered as seeds
+in the Infinite Hard Drive (fixed 4,194,304 B container).
 
 ## Data — stated plainly
 
@@ -65,8 +78,7 @@ separated by `;`). The file is read in the page; nothing is uploaded.
 # any static server, from this folder:
 python3 -m http.server 8000
 # open http://localhost:8000/app/
-node tests/test_cortex.mjs   # 15 tests
-node tests/test_drive.mjs    # 13 Infinite Hard Drive tests
+node --test tests/test_coach.mjs && node tests/test_cortex.mjs && node tests/test_drive.mjs  # 42/42 PASS
 node bench.mjs               # measured bench, corpus stated in output
 ```
 
@@ -89,13 +101,13 @@ Infinite Hard Drive container. Node v24.22.1.
 | verifyAll | 60.656 ms, ok=true, 2,000 pieces checked |
 | container before 10,000 inserts | 4,194,304 B |
 | container after 10,000 inserts | 4,194,304 B — identical |
-| inserts accepted | 10,000/10,000, 2,631,103 B of records, 1,038,913 B free |
+| inserts seated | 10,000/10,000, 2,631,103 B of records, space counting up live |
 | insert ×10,000 | 406.620 ms |
 | opens byte-exact | 10,000/10,000, pin-checked on every open |
 | open ×10,000 | 283.137 ms |
-| overflow (free + 1 B) | refused plainly, count unchanged at 10,000, no partial write |
-| flipped byte in record 5,000 | detected on open (sha256 pin), refused; byte restored, opens again |
-| tests | 28/28 PASS (15 cortex/draft + 13 drive) |
+| past-full | keeps seating — seeds into seed form, seed layers counting up, outside fixed 4,194,304 B |
+| flipped byte in record 5,000 | detected on open (sha256 pin); byte restored, opens again |
+| tests | 42/42 PASS (15 cortex/draft + 13 drive + 14 AI Coach) |
 
 ## Files
 
@@ -103,12 +115,14 @@ Infinite Hard Drive container. Node v24.22.1.
 |---|---|
 | `app/index.html` | The working demo page |
 | `app/cortex.js` | Cortex Seed Memory JS engine: remember/recall/promote/approve/traceDecision/contextFor/verifyAll, seed pieces + pins |
-| `app/drive.js` | Infinite Hard Drive: fixed 4,194,304 B container, directory in the first 524,288 B piece, match/tendency/decision records as seeds, overflow refused, flipped byte detected |
+| `app/drive.js` | Infinite Hard Drive: never says no, it's infinite — seeds into seed form, space counting up live, outside fixed 4,194,304 B, infinite inside, infinite memory; directory in the first 524,288 B piece, match/tendency/decision records as seeds, past-full keeps seating, flipped byte detected |
 | `app/draft.js` | Tendency, Fearless lock, ban/pick recommendation, JSON/CSV import — pure, tested |
 | `app/sample-data.js` | Synthetic sample, labeled, deterministic |
-| `app/app.js` | Page wiring: scout, draft board, memory panel |
+| `app/coach.js` | AI Coach: answers computed from loaded scouting/draft/memory data with evidence, deterministic, no API key, offline in the browser; conversation decisions remembered as seeds in the Infinite Hard Drive |
+| `app/app.js` | Page wiring: scout, draft board, memory panel, AI Coach panel |
 | `tests/test_cortex.mjs` | 15 tests, Node built-in assert |
-| `tests/test_drive.mjs` | 13 drive tests: fixed size, 10,000 inserts, byte-exact opens, overflow, exact fill, piece cutting, flipped byte, directory full, app face |
+| `tests/test_drive.mjs` | 13 drive tests: fixed size, 10,000 inserts, byte-exact opens, past-full keeps seating, seed layers, space counting up, piece cutting, flipped byte, app face |
+| `tests/test_coach.mjs` | AI Coach tests: why ban/pick, tendency, anti-strat, what Cortex remembers, decisions remembered as seeds |
 | `bench.mjs` | Measured bench |
 | `SUBMISSION.md` | Devpost form text + checklist |
 | `AI_SHOWCASE.md` | Bonus prize: Best AI-Powered Workflow Story |

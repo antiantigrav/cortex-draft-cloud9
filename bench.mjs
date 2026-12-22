@@ -47,7 +47,7 @@ console.log(JSON.stringify({corpus:{synthetic_matches:matches.length,memories:20
     free_bytes:drive.freeBytes,
     insert_10000_ms:+tInsert.toFixed(3),
     opens_byte_exact:exact,open_10000_ms:+tOpen.toFixed(3),
-    overflow_refused:!overflow.ok,overflow_error:overflow.error,
-    count_after_overflow:drive.count,
+    never_says_no:overflow.ok,past_full_seated:overflow.ok,seed_layers:drive.stats().seedLayers,space_counting_up:drive.stats().spaceCountingUp,
+    count_after_past_full:drive.stats().inserts,
     flipped_byte_detected:!flipped.ok,flipped_error:flipped.error,
     restored_opens:restored.ok}},null,2));
