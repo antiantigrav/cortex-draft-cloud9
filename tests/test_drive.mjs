@@ -1,4 +1,5 @@
-// Infinite Hard Drive tests — fixed container under scouting/draft.
+// Infinite Hard Drive tests — fixed outer container, never says no:
+// past-full inserts seat into a new seed layer, space counts up.
 // Digital Ink — Terrell Sessions. Run: node tests/test_drive.mjs
 import assert from "node:assert";
 import {readFileSync} from "node:fs";
@@ -83,30 +84,80 @@ t("10,000/10,000 opens byte-exact, pin-verified", () => {
   assert.equal(v.opensVerified, N); assert.equal(v.refused, 0);
   assert.equal(v.allVerified, true);});
 
-t("overflow refused plainly, no partial write", () => {
-  const countBefore = drive.count, usedBefore = drive.used;
-  const over = drive.insert(new Uint8Array(drive.freeBytes + 1).fill(0x41), "match");
-  assert.equal(over.ok, false);
-  assert.match(over.error, /^overflow refused:/);
-  assert.equal(drive.count, countBefore);
-  assert.equal(drive.used, usedBefore);
+t("past-full insert ok, seats into a new seed layer, never says no", () => {
+  const countBefore = drive.count;
+  // Past the free space left, and enough more that the space counting
+  // up passes the outer container size itself.
+  const overBytes = new Uint8Array(
+    drive.freeBytes + (CONTAINER_BYTES - DATA_BYTES) + 1).fill(0x41);
+  const over = drive.insert(overBytes, "match");
+  assert.equal(over.ok, true);
+  assert.equal(over.id, countBefore);
+  assert.equal(drive.count, countBefore + 1);
   assert.equal(drive.byteSize, CONTAINER_BYTES);
+  assert.equal(drive.byteSize, sizeBefore);
+  const s = drive.stats();
+  assert.equal(s.containerBytes, 4194304);
+  assert.equal(s.sizeBefore, 4194304);
+  assert.equal(s.sizeIdentical, true);
+  assert.equal(s.neverSaysNo, true);
+  assert.ok(s.seedLayers >= 2, `seedLayers counts up past full: ${s.seedLayers}`);
+  assert.ok(s.spaceCountingUp > s.containerBytes,
+    `spaceCountingUp ${s.spaceCountingUp} > container ${s.containerBytes}`);
+  assert.ok(s.logicalBytes >= totalBytes + overBytes.length,
+    `logicalBytes ${s.logicalBytes} counts every byte seated`);
+  const seated = drive.open(over.id);
+  assert.equal(seated.ok, true);
+  assert.deepEqual(seated.bytes, overBytes);
   const last = drive.open(N - 1);
   assert.equal(last.ok, true);
-  assert.deepEqual(last.bytes, expected[N - 1]);});
+  assert.deepEqual(last.bytes, expected[N - 1]);
+  const v = drive.verifyOpens();
+  assert.equal(v.opensVerified, drive.count);
+  assert.equal(v.refused, 0);
+  assert.equal(v.allVerified, true);});
 
-t("exact fill accepted, one byte past full refused", () => {
+t("exact fill accepted, one byte past full also accepted", () => {
   const d = new FixedDrive();
-  const fill = d.insert(new Uint8Array(d.freeBytes).fill(0x42), "match");
+  const fillBytes = new Uint8Array(d.freeBytes).fill(0x42);
+  const fill = d.insert(fillBytes, "match");
   assert.equal(fill.ok, true);
-  assert.equal(d.freeBytes, 0);
   assert.equal(d.byteSize, CONTAINER_BYTES);
   const oneMore = d.insert(new Uint8Array([0x43]), "match");
-  assert.equal(oneMore.ok, false);
-  assert.match(oneMore.error, /^overflow refused:/);
-  assert.equal(d.count, 1);
+  assert.equal(oneMore.ok, true);
+  assert.equal(oneMore.id, 1);
+  // Keep seating until the space counting up passes the outer
+  // container size itself: DATA + 1 + DIR = container + 1.
+  const countingUp = d.insert(
+    new Uint8Array(CONTAINER_BYTES - DATA_BYTES).fill(0x44), "match");
+  assert.equal(countingUp.ok, true);
+  assert.equal(countingUp.id, 2);
+  assert.equal(d.count, 3);
+  assert.equal(d.byteSize, CONTAINER_BYTES);
+  const s = d.stats();
+  assert.equal(s.containerBytes, 4194304);
+  assert.equal(s.sizeBefore, 4194304);
+  assert.equal(s.sizeIdentical, true);
+  assert.equal(s.neverSaysNo, true);
+  assert.ok(s.seedLayers >= 2, `seedLayers counts up past full: ${s.seedLayers}`);
+  assert.ok(s.spaceCountingUp > s.containerBytes,
+    `spaceCountingUp ${s.spaceCountingUp} > container ${s.containerBytes}`);
+  assert.ok(s.logicalBytes > CONTAINER_BYTES,
+    `logicalBytes ${s.logicalBytes} counts past the outer container`);
   const o = d.open(0);
-  assert.equal(o.ok, true); assert.equal(o.bytes.length, DATA_BYTES);});
+  assert.equal(o.ok, true); assert.equal(o.bytes.length, DATA_BYTES);
+  assert.deepEqual(o.bytes, fillBytes);
+  const past = d.open(1);
+  assert.equal(past.ok, true);
+  assert.deepEqual(past.bytes, new Uint8Array([0x43]));
+  const up = d.open(2);
+  assert.equal(up.ok, true);
+  assert.equal(up.bytes.length, CONTAINER_BYTES - DATA_BYTES);
+  assert.ok(up.bytes.every(b => b === 0x44));
+  const v = d.verifyOpens();
+  assert.equal(v.opensVerified, 3);
+  assert.equal(v.refused, 0);
+  assert.equal(v.allVerified, true);});
 
 t("large record cuts into seed pieces at computed addresses", () => {
   const d = new FixedDrive();
@@ -141,15 +192,47 @@ t("open past the last record refused plainly", () => {
   assert.match(o.error, /^open refused:/);
   assert.equal(drive.byteSize, CONTAINER_BYTES);});
 
-t("directory full refused plainly at 10,922 records", () => {
+t("past directory-full count keeps counting up, never says no", () => {
   const d = new FixedDrive();
   for (let i = 0; i < MAX_ENTRIES; i++)
     assert.equal(d.insert("x", "note").ok, true);
-  const over = d.insert("x", "note");
-  assert.equal(over.ok, false);
-  assert.match(over.error, /^overflow refused: directory full at 10922/);
   assert.equal(d.count, MAX_ENTRIES);
-  assert.equal(d.byteSize, CONTAINER_BYTES);});
+  const PAST = 100;
+  for (let i = 0; i < PAST; i++) {
+    const r = d.insert("x", "note");
+    assert.equal(r.ok, true);
+    assert.equal(r.id, MAX_ENTRIES + i);
+  }
+  assert.equal(d.count, MAX_ENTRIES + PAST);
+  // A container-sized record past directory-full seats too, and the
+  // space counting up passes the outer container size itself.
+  const bigBytes = new Uint8Array(CONTAINER_BYTES).fill(0x45);
+  const big = d.insert(bigBytes, "note");
+  assert.equal(big.ok, true);
+  assert.equal(big.id, MAX_ENTRIES + PAST);
+  assert.equal(d.count, MAX_ENTRIES + PAST + 1);
+  assert.equal(d.byteSize, CONTAINER_BYTES);
+  const s = d.stats();
+  assert.equal(s.containerBytes, 4194304);
+  assert.equal(s.sizeBefore, 4194304);
+  assert.equal(s.sizeIdentical, true);
+  assert.equal(s.neverSaysNo, true);
+  assert.ok(s.seedLayers >= 2,
+    `seedLayers counts up past directory full: ${s.seedLayers}`);
+  assert.ok(s.spaceCountingUp > s.containerBytes,
+    `spaceCountingUp ${s.spaceCountingUp} > container ${s.containerBytes}`);
+  assert.ok(s.logicalBytes >= MAX_ENTRIES + PAST,
+    `logicalBytes ${s.logicalBytes} counts every record seated`);
+  const past = d.open(MAX_ENTRIES + PAST - 1);
+  assert.equal(past.ok, true);
+  assert.equal(past.text, "x");
+  const bigOpen = d.open(big.id);
+  assert.equal(bigOpen.ok, true);
+  assert.deepEqual(bigOpen.bytes, bigBytes);
+  const v = d.verifyOpens();
+  assert.equal(v.opensVerified, MAX_ENTRIES + PAST + 1);
+  assert.equal(v.refused, 0);
+  assert.equal(v.allVerified, true);});
 
 t("app face uses the drive and shows the panel", () => {
   const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
