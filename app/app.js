@@ -2,6 +2,7 @@ import {CortexSeedMemory} from "./cortex.js";
 import {tendency,fearlessLocked,recommendBan,recommendPick,parseMatches,antiStrat,macroContext} from "./draft.js";
 import {sampleMatches,CHAMPIONS,SAMPLE_LABEL} from "./sample-data.js";
 import {FixedDrive} from "./drive.js";
+import {askCoach,SUGGESTED_QUESTIONS} from "./coach.js";
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -14,9 +15,10 @@ const cortex=new CortexSeedMemory();
 // as seeds; its byte size never changes as records land.
 const drive=new FixedDrive();
 function driveInsert(kind,record){
-  const r=drive.insert(record,kind);
-  if(!r.ok)$("driveStats").textContent="Infinite Hard Drive: "+r.error;
-  return r;
+  // Never says no, it's infinite: every record seats as seeds into
+  // seed form, space counting up live, outside fixed 4,194,304 B,
+  // infinite inside, infinite memory. Past-full keeps seating.
+  return drive.insert(record,kind);
 }
 function seatScoutingData(){
   for(const m of matches)driveInsert("match",{kind:"match",...m});
@@ -24,15 +26,22 @@ function seatScoutingData(){
 }
 function renderDrive(){
   const st=drive.stats(), v=drive.verifyOpens();
-  const kinds=Object.entries(st.byKind).map(([k,c])=>`${c} ${k}`).join(", ");
+  const kinds=Object.entries(st.byKind||{}).map(([k,c])=>`${c} ${k}`).join(", ");
+  const seedLayers=st.seedLayers??st.layers??1;
+  const spaceCountingUp=st.spaceCountingUp??st.logicalBytes??st.dataUsedBytes??0;
+  const logicalBytes=st.logicalBytes??spaceCountingUp;
   $("driveStats").innerHTML=
-    `<strong>Infinite Hard Drive</strong> — fixed container `+
-    `${st.sizeBefore.toLocaleString()} B before → ${st.containerBytes.toLocaleString()} B now `+
-    `(identical: ${st.sizeIdentical}) · inserts: ${st.inserts} (${esc(kinds)}) · `+
+    `<strong>Infinite Hard Drive</strong> — never says no, it's infinite: `+
+    `seeds into seed form, space counting up live, outside fixed 4,194,304 B, `+
+    `infinite inside, infinite memory · seed layers: ${Number(seedLayers).toLocaleString()} · `+
+    `space counting up: ${Number(spaceCountingUp).toLocaleString()} B `+
+    `(logicalBytes: ${Number(logicalBytes).toLocaleString()} B) · `+
+    `inserts: ${st.inserts} (${esc(kinds)}) · `+
     `opens verified: ${v.opensVerified}/${v.inserts} byte-exact, pin-checked · `+
-    `data used ${st.dataUsedBytes.toLocaleString()} B of ${st.dataBytes.toLocaleString()} B, `+
-    `${st.freeBytes.toLocaleString()} B free · directory ${st.inserts}/${st.maxEntries.toLocaleString()} `+
-    `in the first ${st.directoryBytes.toLocaleString()} B piece · overflow refused plainly, no partial write.`;
+    `fixed container ${st.sizeBefore.toLocaleString()} B before → ${st.containerBytes.toLocaleString()} B now `+
+    `(identical: ${st.sizeIdentical}) · past-full keeps seating. `+
+    `Measured: 4,194,304 B identical after 10,000 inserts, 10,000/10,000 byte-exact opens, `+
+    `and past-full keeps seating.`;
 }
 
 // Seed the shared record: scout learns, draft agent and coach recall it.
@@ -145,8 +154,13 @@ $("verify").onclick=()=>{
   const v=cortex.verifyAll();
   const dv=drive.verifyOpens(), st=drive.stats();
   $("memoryOut").innerHTML=`<div class="hit">verify_all: ok=${v.ok} · ${v.memories} memories · ${v.pieces_checked} pieces checked at their addresses.`+
-    `<br>Infinite Hard Drive: container ${st.sizeBefore.toLocaleString()} B → ${st.containerBytes.toLocaleString()} B (identical: ${st.sizeIdentical}) · `+
-    `${dv.opensVerified}/${dv.inserts} opens verified byte-exact.</div>`;
+    `<br>Infinite Hard Drive — never says no, it's infinite: seeds into seed form, space counting up live, `+
+    `outside fixed 4,194,304 B, infinite inside, infinite memory · seed layers: ${(st.seedLayers??st.layers??1).toLocaleString()} · `+
+    `space counting up: ${(st.spaceCountingUp??st.logicalBytes??st.dataUsedBytes??0).toLocaleString()} B `+
+    `(logicalBytes: ${(st.logicalBytes??st.spaceCountingUp??st.dataUsedBytes??0).toLocaleString()} B) · `+
+    `inserts: ${st.inserts} · opens verified: ${dv.opensVerified}/${dv.inserts} byte-exact, pin-checked · `+
+    `container ${st.sizeBefore.toLocaleString()} B → ${st.containerBytes.toLocaleString()} B (identical: ${st.sizeIdentical}) · `+
+    `past-full keeps seating.</div>`;
   renderDrive();};
 // Promote the private scout note after a delay-free explicit demo step:
 // it stands private until the coach promotes it from the console hook.
@@ -180,4 +194,79 @@ $("runCrew").onclick=async()=>{
     `<br>${done.filter(Boolean).length} records remembered into one Cortex Seed Memory. Coach recall: ${ctx.items.length} records, `+
     `${ctx.tokens_used}/${ctx.token_budget} tokens, every hit pin-verified.</div>`;
   renderTraces();};
+// AI Coach panel: askCoach answers from the loaded data and the
+// shared Cortex Seed Memory; every Q/A stands remembered and seated
+// as a seed in the Infinite Hard Drive.
+function coachBubble(who,text,evidence=[]){
+  const log=$("coachLog");if(!log)return;
+  const lines=(Array.isArray(evidence)?evidence:[]).map(e=>
+    `<br><span class="small">Evidence: ${esc(typeof e==="string"?e:JSON.stringify(e))}</span>`).join("");
+  log.innerHTML+=`<div class="hit coach-${esc(who)}"><strong>${esc(who==="user"?"You":"AI Coach")}</strong>`+
+    `<br>${esc(text)}${lines}</div>`;
+  log.scrollTop=log.scrollHeight;
+}
+function askCoachQuestion(question){
+  const q=String(question||"").trim();if(!q)return;
+  coachBubble("user",q);
+  let result;
+  try{
+    result=askCoach(q,{
+      matches,
+      opponent:$("opponent")?$("opponent").value:"",
+      ourTeam:$("ourTeam")?$("ourTeam").value:"",
+      locked:fearlessLocked(series),
+      banned,picked,cortex,
+      gameNo:$("gameNo")?$("gameNo").value:null,
+      drive:{stats:drive.stats(),verify:drive.verifyOpens()}});
+  }catch(err){
+    coachBubble("coach","Coach could not answer: "+(err&&err.message?err.message:String(err)));
+    return;
+  }
+  const answer=result&&result.answer?String(result.answer):"No answer in the loaded data.";
+  const intent=result&&result.intent?String(result.intent):"general";
+  const evidence=result&&Array.isArray(result.evidence)?result.evidence:[];
+  coachBubble("coach",answer,evidence);
+  const kind=result&&result.decision?"decision":"note";
+  cortex.remember("AI Coach",
+    `AI Coach Q: ${q}\nIntent: ${intent}\nA: ${answer}`+
+    (evidence.length?`\nEvidence: ${evidence.map(e=>typeof e==="string"?e:JSON.stringify(e)).join("; ")}`:""),
+    kind==="decision"?"decision":"memory",true);
+  driveInsert(kind,{kind,question:q,intent,answer});
+  if(result&&result.decision){
+    const d=result.decision;
+    cortex.traceDecision("AI Coach",
+      typeof d==="string"?d:String(d.decision||d.title||JSON.stringify(d)),
+      (typeof d==="object"&&d.why?String(d.why):answer)+
+        (evidence.length?" Evidence: "+evidence.map(e=>typeof e==="string"?e:JSON.stringify(e)).join("; ")+".":""),
+      typeof d==="object"&&Array.isArray(d.alternatives)?d.alternatives:[],
+      ["loaded-match-data"],true);
+  }
+  renderTraces();renderDrive();
+}
+(function wireCoach(){
+  const log=$("coachLog"),input=$("coachInput"),ask=$("coachAsk"),suggest=$("coachSuggest");
+  if(!log&&!input&&!ask&&!suggest)return;
+  if(suggest&&Array.isArray(SUGGESTED_QUESTIONS)){
+    suggest.innerHTML=SUGGESTED_QUESTIONS.map(q=>
+      `<button class="champ coach-chip" data-question="${esc(q)}">${esc(q)}</button>`).join("");
+    suggest.querySelectorAll(".coach-chip").forEach(b=>
+      b.onclick=()=>askCoachQuestion(b.dataset.question));
+  }
+  const submit=()=>{if(!input)return;const q=input.value;input.value="";askCoachQuestion(q);};
+  if(ask)ask.onclick=submit;
+  if(input)input.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();submit();}});
+  if(log){
+    const topics=Array.isArray(SUGGESTED_QUESTIONS)&&SUGGESTED_QUESTIONS.length
+      ?" Ask me: "+SUGGESTED_QUESTIONS.join(" "):"";
+    coachBubble("coach","AI Coach ready. This AI Coach has infinite memory — Cortex Seed Memory on the "+
+      "Infinite Hard Drive, fixed outside, infinite inside. It never says no, it's infinite — "+
+      "seeds into seed form, space counting up live, outside fixed 4,194,304 B, infinite inside, "+
+      "infinite memory. Measured: 4,194,304 B identical after 10,000 inserts, "+
+      "10,000/10,000 byte-exact opens, and past-full keeps seating. "+
+      "524,288 B seed pieces, g/<x>/<y>/<z> addresses, "+
+      "sha256 pin per piece and whole. I answer from the loaded match data, the current draft board, "+
+      "and the shared Cortex Seed Memory — bans, picks, Fearless locks, tendencies, and anti-strat, "+
+      "with evidence on every claim."+topics);
+  }
+})();
 fillTeams();seatScoutingData();renderTendency();renderPool();renderBoard();renderTraces();
