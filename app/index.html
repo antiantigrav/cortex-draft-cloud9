@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cortex Draft — Cloud9 x JetBrains Sky's The Limit 2026</title>
+<link rel="stylesheet" href="styles.css"></head>
+<body>
+<header>
+  <div class="brand">DIGITAL INK — TERRELL SESSIONS</div>
+  <h1>Cortex Draft</h1>
+  <p class="sub">League of Legends Macro Scouting &amp; Draft Management — Category 2.
+  One Cortex Seed Memory shared by every coaching agent: scout notes, draft picks,
+  and the <em>why</em> behind every pick, pin-verified at its seed address.
+  Match records and tendencies stand as seeds in the Infinite Hard Drive —
+  one fixed 4,194,304 B container whose byte size never changes.</p>
+  <div class="banner" id="sampleBanner"></div>
+  <div class="seedstrip" id="seedStrip">INFINITE HARD DRIVE — fixed container 4,194,304 B, identical before and after every insert · 524,288 B seed pieces · g/&lt;x&gt;/&lt;y&gt;/&lt;z&gt; addresses · sha256 pin per piece and per whole · overflow refused plainly</div>
+</header>
+
+<main>
+<section class="card">
+  <h2>1. Scout — tendency with evidence</h2>
+  <label>Opponent <select id="opponent"></select></label>
+  <label>Our team <select id="ourTeam"></select></label>
+  <label class="file">Import GRID / coach data (JSON or CSV)
+    <input type="file" id="importFile" accept=".json,.csv,.txt"></label>
+  <p class="hint">CSV header: <code>id,team,opponent,game,side,patch,picks,bans,result</code> — picks/bans separated by <code>;</code>.
+  GRID data is optional per the rules; nothing is uploaded, the file is read in this page.</p>
+  <div id="tendency"></div>
+</section>
+
+<section class="card">
+  <h2>2. Draft — Fearless series board</h2>
+  <label>Series game
+    <select id="gameNo"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+  <div class="row">
+    <button id="recBan">Recommend ban</button>
+    <button id="recPick">Recommend pick</button>
+    <button id="lockGame">Lock this game (Fearless)</button>
+    <button id="resetSeries">Reset series</button>
+    <button id="antiStrat">Anti-strat plan</button>
+    <button id="runCrew">Draft the agents — run crew in parallel</button>
+  </div>
+  <div id="recommendation" aria-live="polite"></div>
+  <h3>Champion pool — click to ban / pick / clear</h3>
+  <div id="pool" class="pool"></div>
+  <div id="board"></div>
+</section>
+
+<section class="card">
+  <h2>3. Cortex Seed Memory — agents share one record</h2>
+  <label>Agent <select id="agent">
+    <option>Scout Agent</option><option>Draft Agent</option><option>Coach</option></select></label>
+  <label>Note <input id="note" size="52" placeholder="e.g. Sample Bravo repeats Vexal on Blue side game 1"></label>
+  <label><input type="checkbox" id="shared" checked> shared with every agent</label>
+  <button id="remember">Remember</button>
+  <div class="row">
+    <label>Recall <input id="query" size="40" placeholder="Vexal Blue game"></label>
+    <button id="recall">Recall (relevance, pin-verified)</button>
+    <button id="verify">Verify all pins</button>
+  </div>
+  <div id="memoryOut" aria-live="polite"></div>
+  <h3>Decision traces — why each pick/ban</h3>
+  <div id="traces"></div>
+  <div id="seedStats" class="hint"></div>
+  <h3>Infinite Hard Drive — scouting data in one fixed container</h3>
+  <div id="driveStats" class="trace" aria-live="polite"></div>
+  <p class="hint">Every loaded match record and tendency snapshot is seated in the
+  drive as a seed on load and on import; every recommendation, locked game, and
+  anti-strat plan seats its decision there too. The container is allocated once
+  at 4,194,304 B and never grows — the panel above measures it live.</p>
+</section>
+</main>
+<footer>Digital Ink — Terrell Sessions · Infinite Hard Drive: fixed 4,194,304 B container, 524,288 B seed pieces at computed g/&lt;x&gt;/&lt;y&gt;/&lt;z&gt; addresses, sha256 pin per piece and per whole.</footer>
+<script type="module" src="app.js"></script>
+</body></html>
