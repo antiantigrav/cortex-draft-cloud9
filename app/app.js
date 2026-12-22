@@ -2,7 +2,11 @@ import {CortexSeedMemory} from "./cortex.js";
 import {tendency,fearlessLocked,recommendBan,recommendPick,parseMatches,antiStrat,macroContext} from "./draft.js";
 import {sampleMatches,CHAMPIONS,SAMPLE_LABEL} from "./sample-data.js";
 import {FixedDrive} from "./drive.js";
-import {askCoach,SUGGESTED_QUESTIONS} from "./coach.js";
+// Namespace import guards the real AI names: askRealAI/buildApiPrompt
+// stand wired when coach.js carries them, and the local coach answers
+// plainly labeled when they do not — never says no either way.
+import * as coachModule from "./coach.js";
+const {askCoach,SUGGESTED_QUESTIONS,askRealAI,buildApiPrompt}=coachModule;
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -194,46 +198,48 @@ $("runCrew").onclick=async()=>{
     `<br>${done.filter(Boolean).length} records remembered into one Cortex Seed Memory. Coach recall: ${ctx.items.length} records, `+
     `${ctx.tokens_used}/${ctx.token_budget} tokens, every hit pin-verified.</div>`;
   renderTraces();};
-// AI Coach panel: askCoach answers from the loaded data and the
-// shared Cortex Seed Memory; every Q/A stands remembered and seated
-// as a seed in the Infinite Hard Drive.
-function coachBubble(who,text,evidence=[]){
-  const log=$("coachLog");if(!log)return;
+// AI Coach panel: real AI API + infinite memory. Every ask feeds
+// everything in Cortex Draft — loaded matches, the draft board,
+// Fearless locks, Cortex Seed Memory, Infinite Hard Drive numbers —
+// into askRealAI. The real model answer stands labeled; when the
+// real AI is unreachable or rate-limited, the local coach answers
+// plainly labeled instead. Never says no. Every Q/A stands
+// remembered and seated as a seed in the Infinite Hard Drive.
+const REAL_AI_LABEL="Real AI answer — infinite memory fed in";
+const LOCAL_COACH_LABEL="Local coach answer — real AI unreachable right now, infinite memory still here";
+function coachBubble(who,text,evidence=[],label=""){
+  const log=$("coachLog");if(!log)return null;
   const lines=(Array.isArray(evidence)?evidence:[]).map(e=>
     `<br><span class="small">Evidence: ${esc(typeof e==="string"?e:JSON.stringify(e))}</span>`).join("");
-  log.innerHTML+=`<div class="hit coach-${esc(who)}"><strong>${esc(who==="user"?"You":"AI Coach")}</strong>`+
-    `<br>${esc(text)}${lines}</div>`;
+  const labelLine=label?`<br><span class="coach-answer-label">${esc(label)}</span>`:"";
+  const bubble=document.createElement("div");
+  bubble.className=`hit coach-${who}`+
+    (label===REAL_AI_LABEL?" coach-real":label===LOCAL_COACH_LABEL?" coach-local":"");
+  bubble.innerHTML=`<strong>${esc(who==="user"?"You":"AI Coach")}</strong>${labelLine}`+
+    `<br>${esc(text)}${lines}`;
+  log.appendChild(bubble);
   log.scrollTop=log.scrollHeight;
+  return bubble;
 }
-function askCoachQuestion(question){
-  const q=String(question||"").trim();if(!q)return;
-  coachBubble("user",q);
-  let result;
-  try{
-    result=askCoach(q,{
-      matches,
-      opponent:$("opponent")?$("opponent").value:"",
-      ourTeam:$("ourTeam")?$("ourTeam").value:"",
-      locked:fearlessLocked(series),
-      banned,picked,cortex,
-      gameNo:$("gameNo")?$("gameNo").value:null,
-      drive:{stats:drive.stats(),verify:drive.verifyOpens()}});
-  }catch(err){
-    coachBubble("coach","Coach could not answer: "+(err&&err.message?err.message:String(err)));
-    return;
-  }
-  const answer=result&&result.answer?String(result.answer):"No answer in the loaded data.";
-  const intent=result&&result.intent?String(result.intent):"general";
-  const evidence=result&&Array.isArray(result.evidence)?result.evidence:[];
-  coachBubble("coach",answer,evidence);
-  const kind=result&&result.decision?"decision":"note";
+function everythingContext(){
+  return {
+    matches,
+    opponent:$("opponent")?$("opponent").value:"",
+    ourTeam:$("ourTeam")?$("ourTeam").value:"",
+    locked:fearlessLocked(series),
+    banned,picked,cortex,series,dataLabel,
+    gameNo:$("gameNo")?$("gameNo").value:null,
+    drive:{stats:drive.stats(),verify:drive.verifyOpens()}};
+}
+function rememberCoachQA(q,answer,intent,evidence,decision,label){
+  const kind=decision?"decision":"note";
   cortex.remember("AI Coach",
-    `AI Coach Q: ${q}\nIntent: ${intent}\nA: ${answer}`+
+    `AI Coach Q: ${q}\n${label}\nIntent: ${intent}\nA: ${answer}`+
     (evidence.length?`\nEvidence: ${evidence.map(e=>typeof e==="string"?e:JSON.stringify(e)).join("; ")}`:""),
     kind==="decision"?"decision":"memory",true);
-  driveInsert(kind,{kind,question:q,intent,answer});
-  if(result&&result.decision){
-    const d=result.decision;
+  driveInsert(kind,{kind,question:q,intent,answer,source:label});
+  if(decision){
+    const d=decision;
     cortex.traceDecision("AI Coach",
       typeof d==="string"?d:String(d.decision||d.title||JSON.stringify(d)),
       (typeof d==="object"&&d.why?String(d.why):answer)+
@@ -242,6 +248,61 @@ function askCoachQuestion(question){
       ["loaded-match-data"],true);
   }
   renderTraces();renderDrive();
+}
+function localCoachAnswer(q,context){
+  let result=null;
+  try{result=askCoach(q,context);}catch(err){result=null;}
+  const answer=result&&result.answer?String(result.answer):
+    `Infinite memory still here: ${matches.length} matches loaded, opponent ${context.opponent||"not set"}, `+
+    `our team ${context.ourTeam||"not set"}, game ${context.gameNo??"not set"}, `+
+    `bans ${[...banned].join(", ")||"none"}, our picks ${[...picked].join(", ")||"none"}, `+
+    `Fearless-locked ${[...context.locked].join(", ")||"none"}. `+
+    `Ask what to ban, what to pick, for tendencies, an anti-strat plan, or what stands remembered — `+
+    `every answer computes from everything in Cortex Draft, with evidence.`;
+  return {
+    answer,
+    intent:result&&result.intent?String(result.intent):"general",
+    evidence:result&&Array.isArray(result.evidence)?result.evidence:[],
+    decision:result?result.decision||null:null};
+}
+async function askCoachQuestion(question){
+  const q=String(question||"").trim();if(!q)return;
+  coachBubble("user",q);
+  const context=everythingContext();
+  const askBtn=$("coachAsk");
+  if(askBtn)askBtn.disabled=true;
+  const thinking=coachBubble("coach","Real AI thinking…");
+  if(thinking)thinking.classList.add("coach-thinking");
+  let shown=null;
+  try{
+    if(typeof askRealAI==="function"){
+      if(typeof buildApiPrompt==="function"){
+        try{context.apiPrompt=buildApiPrompt(q,context);}catch(err){/* prompt builds inside askRealAI */}
+      }
+      const result=await askRealAI(q,context,(...args)=>fetch(...args));
+      const answer=typeof result==="string"?result.trim():
+        result&&typeof result==="object"
+          ?String(result.answer||result.text||result.content||result.message||"").trim():"";
+      if(answer){
+        shown={
+          answer,
+          intent:result&&result.intent?String(result.intent):"real-ai",
+          evidence:result&&Array.isArray(result.evidence)?result.evidence:
+            ["everything in Cortex Draft fed in: loaded matches, draft board, Fearless locks, "+
+             "Cortex Seed Memory records, Infinite Hard Drive numbers"],
+          decision:result&&typeof result==="object"?result.decision||null:null,
+          label:REAL_AI_LABEL};
+      }
+    }
+  }catch(err){
+    shown=null; // API failed or rate-limited: local coach answers below.
+  }finally{
+    if(thinking)thinking.remove();
+    if(askBtn)askBtn.disabled=false;
+  }
+  if(!shown)shown={...localCoachAnswer(q,context),label:LOCAL_COACH_LABEL};
+  coachBubble("coach",shown.answer,shown.evidence,shown.label);
+  rememberCoachQA(q,shown.answer,shown.intent,shown.evidence,shown.decision,shown.label);
 }
 (function wireCoach(){
   const log=$("coachLog"),input=$("coachInput"),ask=$("coachAsk"),suggest=$("coachSuggest");
@@ -258,7 +319,10 @@ function askCoachQuestion(question){
   if(log){
     const topics=Array.isArray(SUGGESTED_QUESTIONS)&&SUGGESTED_QUESTIONS.length
       ?" Ask me: "+SUGGESTED_QUESTIONS.join(" "):"";
-    coachBubble("coach","AI Coach ready. This AI Coach has infinite memory — Cortex Seed Memory on the "+
+    coachBubble("coach","AI Coach ready — real AI API + infinite memory. Every ask feeds everything in "+
+      "Cortex Draft into the real AI, and the answer stands labeled “Real AI answer — infinite memory fed in.” "+
+      "When the real AI is unreachable, the local coach answers plainly labeled — never says no. "+
+      "This AI Coach has infinite memory — Cortex Seed Memory on the "+
       "Infinite Hard Drive, fixed outside, infinite inside. It never says no, it's infinite — "+
       "seeds into seed form, space counting up live, outside fixed 4,194,304 B, infinite inside, "+
       "infinite memory. Measured: 4,194,304 B identical after 10,000 inserts, "+

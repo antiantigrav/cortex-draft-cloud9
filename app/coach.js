@@ -1,8 +1,10 @@
 // AI coach engine. Digital Ink — Terrell Sessions.
-// Deterministic answers computed from everything in Cortex Draft:
-// loaded matches, the draft board, Fearless locks, Cortex Seed Memory
-// records, and the Infinite Hard Drive container numbers.
-// No model call, no API key, works offline.
+// Real AI answers through askRealAI, packed with everything in
+// Cortex Draft: scouting, the draft board, Fearless locks,
+// recommendations, anti-strat, Cortex Seed Memory records, and the
+// Infinite Hard Drive container numbers. No API key. The local
+// askCoach answers computed from that same everything stand as the
+// fallback when the real AI call fails or hits its rate limit.
 import { tendency, recommendBan, recommendPick, antiStrat, macroContext } from "./draft.js";
 
 export const SUGGESTED_QUESTIONS = [
@@ -542,5 +544,223 @@ export function askCoach(question, ctx = {}) {
       "or a champion by name from the loaded data.",
     evidence: [`loaded matches: ${matches.length}`],
     decision: null,
+  };
+}
+
+// ---- Real AI API (no key) ----
+// POST https://ai-gateway.kilo.ai/api/v1/chat/completions
+// model kilo-auto/free, no Authorization header. Verified live
+// Dec 22, 2026: answered "API LIVE", cost 0. A rate-limit or
+// error body counts as failure and the caller falls back to the
+// local askCoach answer above.
+export const REAL_AI_ENDPOINT = "https://ai-gateway.kilo.ai/api/v1/chat/completions";
+export const REAL_AI_MODEL = "kilo-auto/free";
+
+function normalizeContext(ctx = {}) {
+  return {
+    matches: Array.isArray(ctx.matches) ? ctx.matches : [],
+    opponent: ctx.opponent || "",
+    ourTeam: ctx.ourTeam || "",
+    locked: asSet(ctx.locked),
+    banned: asSet(ctx.banned),
+    picked: asSet(ctx.picked),
+    cortex: ctx.cortex || null,
+    gameNo: ctx.gameNo ?? ctx.game ?? null,
+    drive: ctx.drive || null,
+  };
+}
+
+// Pack everything in there into one compact prompt: scouting top
+// tendencies, the draft board, Fearless locks/bans/picks, ban and
+// pick recommendations, anti-strat, Cortex Seed Memory counts plus
+// top recalled records short, the Infinite Hard Drive numbers,
+// infinite memory, never says no, and the question. The prompt
+// stands budgeted under 1,800 chars; shrink levels trim records,
+// alternatives, bench, and list tails first when a big board
+// pushes past budget.
+export function buildApiPrompt(question, context = {}) {
+  const full = normalizeContext(context);
+  const q = String(question || "").trim();
+  const { matches, opponent, ourTeam, locked, banned, picked } = full;
+  const t = tendency(matches, opponent);
+  const macro = macroContext(matches, opponent);
+  const ban = recommendBan(matches, opponent, locked, banned);
+  const pick = recommendPick(matches, ourTeam, locked, banned, picked);
+  const anti = antiStrat(matches, opponent, locked);
+  const mem = cortexInfo(full);
+  const hits = recallHits(full,
+    `${q} ${opponent} ${ourTeam} ${ban?.name || ""} ${pick?.name || ""} ` +
+    `${[...locked, ...banned, ...picked].join(" ")} decision ban pick anti-strat repeated game`, 3);
+  const recordTexts = hits.map((item) => {
+    let text = String(item.text || "");
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && parsed.decision) {
+        text = parsed.why ? `${parsed.decision} - ${parsed.why}` : parsed.decision;
+      }
+    } catch {
+      // Plain remembered text stands as written.
+    }
+    return text.replace(/\s+/g, " ").trim();
+  });
+  if (!recordTexts.length && mem?.decisions?.length) {
+    for (const d of mem.decisions.slice(0, 3)) {
+      recordTexts.push(`${d.decision}${d.why ? ` - ${d.why}` : ""}`.replace(/\s+/g, " ").trim());
+    }
+  }
+  const drive = driveInfo(full);
+  const dst = drive?.stats || {}, dv = drive?.verify || {};
+  const kinds = dst.byKind
+    ? Object.entries(dst.byKind).map(([k, c]) => `${c} ${k}`).join(" ") : "";
+  const opens = dv.opensVerified != null ? `${fmt(dv.opensVerified)} of ${fmt(dv.inserts)}` : "not handed over";
+  const seedLayers = dst.seedLayers ?? dst.layers ?? 1;
+  const spaceUp = dst.spaceCountingUp ?? dst.logicalBytes ?? dst.dataUsedBytes ?? 0;
+  const short = (rows, n) => rows.slice(0, n)
+    .map((r) => `${r.name} ${r.count} of ${r.games} ${pct(r.rate)}`).join("; ") || "none";
+  const capList = (set, n) => {
+    const names = [...set];
+    if (!names.length) return "none";
+    return names.slice(0, n).join(", ") + (names.length > n ? ` +${names.length - n} more` : "");
+  };
+  const recLine = (rec, label, who) => rec
+    ? `${label} ${rec.name} ${rec.count} of ${rec.games} ${pct(rec.rate)}, most repeated legal pick.`
+    : `${label} none stands legal in the loaded games for ${who}.`;
+
+  const build = ({ recChars, alts, bench, macroLine, listCap, topN, qCap }) => [
+    "You are the AI Coach in Cortex Draft, Digital Ink - Terrell Sessions. " +
+      "Facts only, plain and direct, numbers with every claim, champions only from below.",
+    `Question: ${q.length > qCap ? `${q.slice(0, qCap)}...` : q}`,
+    `Scout ${opponent || "opponent not set"}: ${t.wins} wins in ${t.games} games ${pct(t.win_rate)}. ` +
+      `Top picks ${short(t.picks, topN)}. Top bans ${short(t.bans, topN)}.` +
+      (macroLine && t.games
+        ? ` Side Blue ${macro.blue.wins} of ${macro.blue.games} wins, Red ${macro.red.wins} of ${macro.red.games} wins` +
+          `${macro.patches.length ? `, patch ${macro.patches.join(" ")}` : ""}.`
+        : ""),
+    `Board game ${full.gameNo ?? "not handed over"}. Us ${ourTeam || "not set"}, opponent ${opponent || "not set"}, ` +
+      `${matches.length} matches loaded. Bans ${capList(banned, listCap)}. ` +
+      `Our picks ${capList(picked, listCap)}. Fearless locks ${capList(locked, listCap)}.`,
+    recLine(ban, "Ban recommendation", opponent || "the opponent") +
+      (ban && alts && ban.alternatives.length ? ` Next ${ban.alternatives.slice(0, alts).join("; ")}.` : ""),
+    recLine(pick, "Pick recommendation", ourTeam || "our team") +
+      (pick && alts && pick.alternatives.length ? ` Next ${pick.alternatives.slice(0, alts).join("; ")}.` : ""),
+    anti && !banned.has(anti.target)
+      ? `Anti-strat: ban ${anti.target} early ${anti.evidence.replace(" in the loaded sample", "")}; ` +
+        "if it slips through, play away from its lane until first objective setup and trade the opposite side."
+      : ban
+        ? `Anti-strat: ban ${ban.name} early; if it slips through, play away from its lane until ` +
+          "first objective setup and trade the opposite side."
+        : "Anti-strat: no target stands legal in the loaded games.",
+    mem?.stats
+      ? `Cortex Seed Memory, infinite memory: ${fmt(mem.stats.memories)} records, ${fmt(mem.stats.shared)} shared, ` +
+        `${fmt(mem.stats.decisions)} decision traces, ${fmt(mem.stats.pieces)} pieces of ${fmt(mem.stats.piece_size)} B ` +
+        `at g-x-y-z, ${fmt(mem.stats.bytes)} logical bytes, sha256 pins. ` +
+        `Top recalled: ${recordTexts.length
+          ? recordTexts.map((text) => text.slice(0, recChars)).join(" | ")
+          : "none recalled for this question"}.`
+      : "Cortex Seed Memory, infinite memory: record counts not handed over. " +
+        `Top recalled: ${recordTexts.length
+          ? recordTexts.map((text) => text.slice(0, recChars)).join(" | ")
+          : "none recalled for this question"}.`,
+    `Infinite Hard Drive: never says no, it's infinite, seeds into seed form, space counting up live, ` +
+      `outside fixed 4,194,304 B, infinite inside, infinite memory. ` +
+      (drive
+        ? `Seed layers ${fmt(seedLayers)}, space counting up ${fmt(spaceUp)} B, inserts ${fmt(dst.inserts)}` +
+          `${kinds ? ` (${kinds})` : ""}, opens verified ${opens} byte-exact, container ` +
+          `${fmt(dst.containerBytes ?? 4194304)} B, seed pieces ${fmt(dst.pieceSize ?? 524288)} B at g-x-y-z, ` +
+          "sha256 pins, past-full keeps seating."
+        : "Seed pieces 524,288 B at g-x-y-z, sha256 pins, past-full keeps seating.") +
+      (bench ? " Bench: same size after 10,000 inserts, 10,000 of 10,000 byte-exact opens." : ""),
+  ].join("\n");
+
+  const levels = [
+    { recChars: 110, alts: 2, bench: true, macroLine: true, listCap: 10, topN: 3, qCap: 400 },
+    { recChars: 70, alts: 1, bench: true, macroLine: true, listCap: 8, topN: 3, qCap: 300 },
+    { recChars: 40, alts: 0, bench: false, macroLine: true, listCap: 6, topN: 3, qCap: 240 },
+    { recChars: 40, alts: 0, bench: false, macroLine: false, listCap: 4, topN: 2, qCap: 180 },
+    { recChars: 0, alts: 0, bench: false, macroLine: false, listCap: 3, topN: 1, qCap: 120 },
+  ];
+  let prompt = build(levels[0]);
+  for (const level of levels) {
+    prompt = build(level);
+    const urlLen = REAL_AI_ENDPOINT.length + encodeURIComponent(prompt).length +
+      `?model=${REAL_AI_MODEL}`.length;
+    if (prompt.length < 1800 && urlLen < 2600) break;
+  }
+  return prompt;
+}
+
+// Kilo hands back OpenAI-shaped JSON; the answer stands at
+// choices[0].message.content. An error field, a missing choice,
+// and empty content all count as failure.
+function parseApiText(body) {
+  let parsed = body;
+  if (typeof body === "string") {
+    const text = body.trim();
+    if (!text) throw new Error("Real AI returned an empty answer.");
+    try { parsed = JSON.parse(text); } catch {
+      throw new Error(`Real AI returned a non-JSON answer: ${text.slice(0, 160)}`);
+    }
+  }
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("Real AI returned no answer text.");
+  }
+  if (parsed.error) {
+    const detail = typeof parsed.error === "string"
+      ? parsed.error
+      : parsed.error.message || JSON.stringify(parsed.error);
+    throw new Error(`Real AI error: ${detail}`);
+  }
+  let content = parsed.choices?.[0]?.message?.content;
+  if (Array.isArray(content)) {
+    content = content.map((part) => (typeof part === "string" ? part : part?.text || "")).join("");
+  }
+  if (typeof content !== "string" || !content.trim()) {
+    throw new Error("Real AI returned an empty answer.");
+  }
+  return content.trim();
+}
+
+// Ask the real AI. fetchFn stands injectable for tests; the page
+// hands over nothing and the browser fetch runs. Throws on any
+// failure — network, HTTP status (429 named), error body, empty
+// answer — so the caller falls back to the local askCoach answer.
+export async function askRealAI(question, context = {}, fetchFn) {
+  const doFetch = typeof fetchFn === "function"
+    ? fetchFn
+    : (typeof globalThis !== "undefined" ? globalThis.fetch : null);
+  if (typeof doFetch !== "function") {
+    throw new Error("Real AI: no fetch stands to make the call.");
+  }
+  const prompt = buildApiPrompt(question, context);
+  const res = await doFetch(REAL_AI_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: REAL_AI_MODEL,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+  if (!res || res.ok === false || (typeof res.status === "number" && res.status >= 400)) {
+    const status = res && res.status ? ` (HTTP ${res.status})` : "";
+    throw new Error(res && res.status === 429
+      ? `Real AI rate limit (HTTP 429).`
+      : `Real AI request failed${status}.`);
+  }
+  let body;
+  if (typeof res.text === "function") body = await res.text();
+  else if (typeof res.json === "function") body = await res.json();
+  else body = res;
+  const answer = parseApiText(body);
+  return {
+    intent: "real-ai",
+    answer,
+    evidence: [
+      `real AI: ${REAL_AI_ENDPOINT} model=${REAL_AI_MODEL}, no key`,
+      "packed with everything in Cortex Draft: scouting, draft board, Fearless locks, " +
+        "recommendations, anti-strat, Cortex Seed Memory records, Infinite Hard Drive numbers",
+    ],
+    decision: null,
+    source: "kilo",
+    model: REAL_AI_MODEL,
   };
 }
