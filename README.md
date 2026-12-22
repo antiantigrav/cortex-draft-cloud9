@@ -54,12 +54,21 @@ AI Coach knows everything in there — everything in Cortex Draft: scouting, the
 Infinite memory — Cortex Seed Memory on the Infinite Hard Drive, fixed outside, infinite inside.
 It never says no, it's infinite — seeds into seed form, space counting up live, outside fixed 4,194,304 B, infinite inside, infinite memory. Measured: 4,194,304 B identical after 10,000 inserts, 10,000/10,000 byte-exact opens, and past-full keeps seating. Records stand as seeds cut into 524,288 B pieces at computed `g/<x>/<y>/<z>` addresses, with sha256 pins per piece and per whole.
 
-A talking AI coach panel stands in the app. Ask it why ban, why pick,
-what the opponent's tendency is, what the anti-strat is, or what Cortex
-remembers. Every answer cites the record/evidence it came from. Answers are computed from everything in there —
-deterministic from that data, no API key, works offline in the
-browser. Decisions made in the conversation are remembered as seeds
-in the Infinite Hard Drive (fixed 4,194,304 B container).
+A talking AI coach panel stands in the app, wired to a real AI API:
+the Kilo AI Gateway, model `kilo-auto/free`, no key, $0, verified live Dec 22 answered. Ask it
+why ban, why pick, what the opponent's tendency is, what the
+anti-strat is, or what Cortex remembers. The question plus the
+everything-in-there context — scouting, the draft board, Fearless
+locks, recommendations, anti-strat, every Cortex Seed Memory record,
+and the Infinite Hard Drive container numbers — is fed into the API
+call, so the answer comes from everything in there, with the
+record/evidence it came from. Infinite memory stands under it, and
+it never says no. If the API is unreachable or rate-limited — the
+free limit is 100 requests/hour per IP, named plainly — the panel
+falls back to a local answer computed from everything in there,
+plainly labeled as the local fallback. Decisions made in the
+conversation are remembered as seeds in the Infinite Hard Drive
+(fixed 4,194,304 B container).
 
 ## Data — stated plainly
 
@@ -78,7 +87,7 @@ separated by `;`). The file is read in the page; nothing is uploaded.
 # any static server, from this folder:
 python3 -m http.server 8000
 # open http://localhost:8000/app/
-node --test tests/test_coach.mjs && node tests/test_cortex.mjs && node tests/test_drive.mjs  # 42/42 PASS
+node --test tests/test_coach.mjs tests/test_api.mjs && node tests/test_cortex.mjs && node tests/test_drive.mjs  # 49/49 PASS
 node bench.mjs               # measured bench, corpus stated in output
 ```
 
@@ -107,7 +116,7 @@ Infinite Hard Drive container. Node v24.22.1.
 | open ×10,000 | 283.137 ms |
 | past-full | keeps seating — seeds into seed form, seed layers counting up, outside fixed 4,194,304 B |
 | flipped byte in record 5,000 | detected on open (sha256 pin); byte restored, opens again |
-| tests | 42/42 PASS (15 cortex/draft + 13 drive + 14 AI Coach) |
+| tests | 49/49 PASS (15 cortex/draft + 13 drive + 14 AI Coach + 7 real AI API) |
 
 ## Files
 
@@ -118,11 +127,11 @@ Infinite Hard Drive container. Node v24.22.1.
 | `app/drive.js` | Infinite Hard Drive: never says no, it's infinite — seeds into seed form, space counting up live, outside fixed 4,194,304 B, infinite inside, infinite memory; directory in the first 524,288 B piece, match/tendency/decision records as seeds, past-full keeps seating, flipped byte detected |
 | `app/draft.js` | Tendency, Fearless lock, ban/pick recommendation, JSON/CSV import — pure, tested |
 | `app/sample-data.js` | Synthetic sample, labeled, deterministic |
-| `app/coach.js` | AI Coach: answers computed from loaded scouting/draft/memory data with evidence, deterministic, no API key, offline in the browser; conversation decisions remembered as seeds in the Infinite Hard Drive |
+| `app/coach.js` | AI Coach: real AI API — Kilo AI Gateway, model `kilo-auto/free`, no key, $0, verified live Dec 22 answered; question + everything-in-there context fed in, answer with evidence, infinite memory, never says no; local fallback plainly labeled if the API is unreachable or rate-limited (free limit: 100 requests/hour per IP); conversation decisions remembered as seeds in the Infinite Hard Drive |
 | `app/app.js` | Page wiring: scout, draft board, memory panel, AI Coach panel |
 | `tests/test_cortex.mjs` | 15 tests, Node built-in assert |
 | `tests/test_drive.mjs` | 13 drive tests: fixed size, 10,000 inserts, byte-exact opens, past-full keeps seating, seed layers, space counting up, piece cutting, flipped byte, app face |
-| `tests/test_coach.mjs` | AI Coach tests: why ban/pick, tendency, anti-strat, what Cortex remembers, decisions remembered as seeds |
+| `tests/test_coach.mjs` | AI Coach tests: why ban/pick, tendency, anti-strat, what Cortex remembers, decisions remembered as seeds, plus API tests (Kilo AI Gateway, model `kilo-auto/free`, no key, $0, verified live Dec 22 answered, question + everything-in-there context fed in, local fallback plainly labeled on unreachable/rate-limited) |
 | `bench.mjs` | Measured bench |
 | `SUBMISSION.md` | Devpost form text + checklist |
 | `AI_SHOWCASE.md` | Bonus prize: Best AI-Powered Workflow Story |
