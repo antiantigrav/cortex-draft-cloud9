@@ -1,6 +1,6 @@
 # Cortex Draft — LoL Macro Scouting & Draft Management
 
-**Digital Ink — Terrell Sessions**
+**Digital Ink — Terrell Sessions** · MIT License (see LICENSE)
 
 Cloud9 x JetBrains: Sky's The Limit Hackathon 2026 — **Category 2 (LoL):
 Macro Scouting & Draft Management System**. Deadline January 12, 2027,
@@ -133,16 +133,16 @@ Infinite Hard Drive container. Node v24.22.1.
 | `tests/test_drive.mjs` | 13 drive tests: fixed size, 10,000 inserts, byte-exact opens, past-full keeps seating, seed layers, space counting up, piece cutting, flipped byte, app face |
 | `tests/test_coach.mjs` | AI Coach tests: why ban/pick, tendency, anti-strat, what Cortex remembers, decisions remembered as seeds, plus API tests (Kilo AI Gateway, model `kilo-auto/free`, no key, $0, verified live Dec 22 answered, question + everything-in-there context fed in, local fallback plainly labeled on unreachable/rate-limited) |
 | `bench.mjs` | Measured bench |
-| `SUBMISSION.md` | Devpost form text + checklist |
+| `tests/test_api.mjs` | 7 real AI API tests |
+| `.idea/` | `cortex-draft.iml`, `misc.xml`, `modules.xml` |
 | `AI_SHOWCASE.md` | Bonus prize: Best AI-Powered Workflow Story |
-| `VIDEO-SCRIPT.md` | Under-3-minute demo video script |
-| `seeds/` | Whole package in seed form + manifest + run-back result |
 
 ## JetBrains tooling — stated plainly
 
 The rules require building with at least one JetBrains tool (IDE, Air,
-or Junie) and encourage committing `.idea`/`.junie`/`.air`. The `.idea/`
-folder stands in the repo. The final evidence step — opening this
-project in WebStorm (or JetBrains Air / Junie), running the tests
-there, and committing the IDE's own `.idea` state — is Terrell's hand
-with his JetBrains account and participant codes. See `SUBMISSION.md`.
+or Junie) and encourage committing `.idea`/`.junie`/`.air`.
+
+JetBrains evidence, stated plainly: JetBrains AI Ultimate and All Products Pack licenses were redeemed Dec 22, 2026. Junie CLI 4327.11 was installed Dec 22, 2026, and the installer reported "Checksum verified"; Junie was not run and no go-ahead was given to run it, so no Junie session and no Junie-made change is claimed. WebStorm was not downloaded or opened in the Dec 22 evidence pass. The repo carries `.idea/` files (`cortex-draft.iml`, `misc.xml`, `modules.xml`), not claimed as IDE-written Dec 22 evidence, and no `.junie/` or `.air/` folder stands in the repo. Tests were run with Node, not in a JetBrains IDE terminal. JetBrains AI Ultimate has no callable API key for a public web page, so the page makes no JetBrains API call.
+
+No JetBrains IDE / Air / Junie session is claimed here. A session
+sentence and tool tag land only after that pass actually runs.

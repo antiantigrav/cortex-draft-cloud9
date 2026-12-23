@@ -7,8 +7,7 @@ the whole project generated as seeds first — full copy cut into
 524,288-byte pieces at computed `g/<x>/<y>/<z>` addresses, a sha256
 pin per piece and per whole — then expanded back under a run-back
 gate (whole pin MATCH, tests still pass on the expanded copy) before
-it was laid in place. Measured times only; the seed manifest in
-`seeds/` carries the measured expansion/assembly time.
+it was laid in place. Measured times only.
 
 On Dec 22, 2026 the Infinite Hard Drive was built fresh for this
 entry, in the competition timeline, and laid under scouting/draft:
@@ -54,11 +53,9 @@ decisions, and the why behind each pick stand as pin-verified records
 any agent recalls, private by default and shared by choice. The
 product is that workflow, pointed at a draft board.
 
-Stated plainly: the JetBrains-tool pass (WebStorm / JetBrains Air /
-Junie, with the participant codes) is the entrant's hand and stands
-on the checklist in `SUBMISSION.md`; this story does not claim a
-JetBrains session that has not happened yet. Once that pass runs,
-this file gets its tool-by-tool account: what the IDE/Air/Junie did,
-where agents ran in parallel, and what was reviewed in the IDE.
+JetBrains evidence, stated plainly: JetBrains AI Ultimate and All Products Pack licenses were redeemed Dec 22, 2026. Junie CLI 4327.11 was installed Dec 22, 2026, and the installer reported "Checksum verified"; Junie was not run and no go-ahead was given to run it, so no Junie session and no Junie-made change is claimed. WebStorm was not downloaded or opened in the Dec 22 evidence pass. The repo carries `.idea/` files (`cortex-draft.iml`, `misc.xml`, `modules.xml`), not claimed as IDE-written Dec 22 evidence, and no `.junie/` or `.air/` folder stands in the repo. Tests were run with Node, not in a JetBrains IDE terminal. JetBrains AI Ultimate has no callable API key for a public web page, so the page makes no JetBrains API call.
 
-JetBrains AI Ultimate, stated plainly: the participant All Products Pack and AI Ultimate licenses were redeemed Dec 22, 2026. AI Ultimate runs inside JetBrains IDEs and Junie with a JetBrains account sign-in; it does not hand out a general callable API key for a public web page (the Junie API key runs the Junie CLI coding agent on usage billing, and a key in a public repo would be exposed). So the page does not claim a JetBrains API call. The real AI answer in the page comes through the Kilo AI Gateway road named above, with infinite memory fed in. JetBrains tools are the build road: .idea project standing, WebStorm / JetBrains Air / Junie pass named in the JetBrains tooling section.
+The real AI answer in the page comes through the Kilo AI Gateway
+road named above, with infinite memory fed in. No JetBrains IDE /
+Air / Junie session is claimed here; a tool-by-tool account lands
+only after that pass actually runs, naming what each tool did.
